@@ -2,6 +2,10 @@
 
 Aplicativo Android para controle de produtos, estoque e movimentações.
 
+## Leitura de QR code e código de barras
+
+No cadastro ou edição de um produto, toque em **Ler** para preencher o código usando a câmera do celular. O código também pode ser digitado manualmente; depois de salvo, ele pode ser localizado pela busca de produtos. A leitura não altera a quantidade em estoque.
+
 ## Prévia para portfólio
 
 A prévia web estará em [dreamxvp.github.io/DOC-ESTOQUE-](https://dreamxvp.github.io/DOC-ESTOQUE-/) após a ativação inicial em **Settings > Pages > Build and deployment > Source: GitHub Actions**. Em seguida, execute **Actions > Publicar prévia web > Run workflow** uma vez; depois disso, alterações em `docs/` serão publicadas automaticamente.

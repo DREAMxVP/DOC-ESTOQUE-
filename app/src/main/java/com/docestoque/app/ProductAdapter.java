@@ -102,11 +102,17 @@ public class ProductAdapter extends RecyclerView.Adapter<ProductAdapter.ProductV
         holder.tvDescription.setText(product.getDescription() == null || product.getDescription().trim().isEmpty()
                 ? "Sem descrição" : product.getDescription());
         holder.tvDescription.setTextColor(secondaryTextColor);
-        holder.tvLocation.setText(product.getLocation() == null || product.getLocation().trim().isEmpty()
-                ? "Local: não informado" : "Local: " + product.getLocation());
+        String location = product.getLocation() == null || product.getLocation().trim().isEmpty()
+                ? "Local: não informado" : "Local: " + product.getLocation();
+        if (product.getBarcode() != null && !product.getBarcode().trim().isEmpty()) {
+            location += " • Código: " + product.getBarcode();
+        }
+        holder.tvLocation.setText(location);
         holder.tvLocation.setTextColor(secondaryTextColor);
         holder.tvStatus.setText(product.isActive() ? "Ativo" : "Inativo");
-        holder.tvStatus.setTextColor(product.isActive() ? accentTextColor : secondaryTextColor);
+        holder.tvStatus.setBackgroundResource(product.isActive()
+                ? R.drawable.bg_product_status_active : R.drawable.bg_product_status_inactive);
+        holder.tvStatus.setTextColor(0xFFFFFFFF);
         holder.tvQuantity.setText("Estoque: " + product.getQuantity() + " unidades");
         if (product.getQuantity() == 0) {
             holder.tvQuantity.setText("Sem estoque");
@@ -122,7 +128,8 @@ public class ProductAdapter extends RecyclerView.Adapter<ProductAdapter.ProductV
 
         String imageKey = product.getImagePath();
         holder.boundImageKey = imageKey;
-        holder.imgThumb.setImageResource(android.R.drawable.ic_menu_gallery);
+        holder.imgThumb.setContentDescription("Imagem de " + product.getName());
+        holder.imgThumb.setImageResource(R.drawable.ic_inventory_empty);
         if (imageKey != null && !imageKey.trim().isEmpty()) {
             Bitmap cachedThumbnail = thumbnailCache.get(imageKey);
             if (cachedThumbnail != null) {
@@ -140,7 +147,7 @@ public class ProductAdapter extends RecyclerView.Adapter<ProductAdapter.ProductV
                 });
             }
         } else {
-            holder.imgThumb.setImageResource(android.R.drawable.ic_menu_gallery);
+            holder.imgThumb.setImageResource(R.drawable.ic_inventory_empty);
         }
 
         holder.itemView.setBackgroundColor(selected ? 0xFFEFE3B3 : 0x00000000);

@@ -11,9 +11,9 @@
 
     <style name="AppTheme.White" parent="AppTheme">
         <item name="colorPrimary">#1B6B5D</item>
-        <item name="android:statusBarColor">#F7F8F6</item>
+        <item name="android:statusBarColor">#1B6B5D</item>
         <item name="android:navigationBarColor">#F7F8F6</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 
     <style name="AppTheme.Black" parent="Theme.MaterialComponents.DayNight.NoActionBar">

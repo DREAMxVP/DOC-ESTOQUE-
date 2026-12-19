@@ -9,6 +9,7 @@ public class Product {
     private double costPrice;
     private double salePrice;
     private String imagePath;
+    private String barcode;
     private boolean active = true;
     private int minimumStock;
 
@@ -89,6 +90,14 @@ public class Product {
 
     public void setImagePath(String imagePath) {
         this.imagePath = imagePath;
+    }
+
+    public String getBarcode() {
+        return barcode;
+    }
+
+    public void setBarcode(String barcode) {
+        this.barcode = barcode;
     }
 
     public boolean isActive() {

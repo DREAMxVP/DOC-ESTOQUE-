@@ -6,12 +6,14 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
+import com.docestoque.app.core.ProductBarcodeRules;
+
 import java.util.ArrayList;
 import java.util.List;
 
 public class DatabaseHelper extends SQLiteOpenHelper {
     private static final String DATABASE_NAME = "doc_estoque.db";
-    private static final int DATABASE_VERSION = 4;
+    private static final int DATABASE_VERSION = 5;
 
     public static final String TABLE_PRODUCTS = "products";
     public static final String COLUMN_ID = "id";
@@ -22,6 +24,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public static final String COLUMN_COST_PRICE = "cost_price";
     public static final String COLUMN_SALE_PRICE = "sale_price";
     public static final String COLUMN_IMAGE_PATH = "image_path";
+    public static final String COLUMN_BARCODE = "barcode";
     public static final String COLUMN_ACTIVE = "active";
     public static final String COLUMN_MINIMUM_STOCK = "minimum_stock";
     public static final String TABLE_MOVEMENTS = "stock_movements";
@@ -46,11 +49,13 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 + COLUMN_COST_PRICE + " REAL, "
                 + COLUMN_SALE_PRICE + " REAL, "
                 + COLUMN_IMAGE_PATH + " TEXT, "
+                + COLUMN_BARCODE + " TEXT, "
                 + COLUMN_ACTIVE + " INTEGER NOT NULL DEFAULT 1, "
                 + COLUMN_MINIMUM_STOCK + " INTEGER NOT NULL DEFAULT 0"
                 + ")";
         db.execSQL(CREATE_PRODUCTS_TABLE);
-            createMovementsTable(db);
+        createProductBarcodeIndex(db);
+        createMovementsTable(db);
     }
 
     @Override
@@ -65,6 +70,16 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         if (oldVersion < 4) {
             createMovementsTable(db);
         }
+        if (oldVersion < 5) {
+            db.execSQL("ALTER TABLE " + TABLE_PRODUCTS + " ADD COLUMN " + COLUMN_BARCODE + " TEXT");
+            createProductBarcodeIndex(db);
+        }
+    }
+
+    private void createProductBarcodeIndex(SQLiteDatabase db) {
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_products_barcode ON "
+                + TABLE_PRODUCTS + "(" + COLUMN_BARCODE + ") WHERE "
+                + COLUMN_BARCODE + " IS NOT NULL AND " + COLUMN_BARCODE + " != ''");
     }
 
     private void createMovementsTable(SQLiteDatabase db) {
@@ -89,6 +104,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         values.put(COLUMN_COST_PRICE, product.getCostPrice());
         values.put(COLUMN_SALE_PRICE, product.getSalePrice());
         values.put(COLUMN_IMAGE_PATH, product.getImagePath());
+        putBarcode(values, product.getBarcode());
         values.put(COLUMN_ACTIVE, product.isActive() ? 1 : 0);
         values.put(COLUMN_MINIMUM_STOCK, product.getMinimumStock());
 
@@ -110,6 +126,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         values.put(COLUMN_COST_PRICE, product.getCostPrice());
         values.put(COLUMN_SALE_PRICE, product.getSalePrice());
         values.put(COLUMN_IMAGE_PATH, product.getImagePath());
+        putBarcode(values, product.getBarcode());
         values.put(COLUMN_ACTIVE, product.isActive() ? 1 : 0);
         values.put(COLUMN_MINIMUM_STOCK, product.getMinimumStock());
 
@@ -145,6 +162,37 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         db.insert(TABLE_MOVEMENTS, null, values);
     }
 
+    private void putBarcode(ContentValues values, String barcode) {
+        String normalized = ProductBarcodeRules.normalize(barcode);
+        if (normalized == null) {
+            values.putNull(COLUMN_BARCODE);
+        } else {
+            values.put(COLUMN_BARCODE, normalized);
+        }
+    }
+
+    public boolean isBarcodeUsed(String barcode, long exceptProductId) {
+        String normalized = ProductBarcodeRules.normalize(barcode);
+        if (normalized == null) {
+            return false;
+        }
+
+        SQLiteDatabase db = getReadableDatabase();
+        List<String> existingBarcodes = new ArrayList<>();
+        Cursor cursor = db.query(TABLE_PRODUCTS, new String[]{COLUMN_BARCODE},
+                COLUMN_ID + " != ? AND " + COLUMN_BARCODE + " IS NOT NULL",
+                new String[]{String.valueOf(exceptProductId)}, null, null, null);
+        try {
+            while (cursor.moveToNext()) {
+                existingBarcodes.add(cursor.getString(0));
+            }
+        } finally {
+            cursor.close();
+            db.close();
+        }
+        return ProductBarcodeRules.hasDuplicate(normalized, existingBarcodes);
+    }
+
     public void deleteProduct(long id) {
         SQLiteDatabase db = this.getWritableDatabase();
         db.delete(TABLE_PRODUCTS, COLUMN_ID + " = ?", new String[]{String.valueOf(id)});
@@ -167,6 +215,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 product.setCostPrice(cursor.getDouble(cursor.getColumnIndexOrThrow(COLUMN_COST_PRICE)));
                 product.setSalePrice(cursor.getDouble(cursor.getColumnIndexOrThrow(COLUMN_SALE_PRICE)));
                 product.setImagePath(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_IMAGE_PATH)));
+                product.setBarcode(cursor.getString(cursor.getColumnIndexOrThrow(COLUMN_BARCODE)));
                 product.setActive(cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_ACTIVE)) == 1);
                 product.setMinimumStock(cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_MINIMUM_STOCK)));
                 products.add(product);

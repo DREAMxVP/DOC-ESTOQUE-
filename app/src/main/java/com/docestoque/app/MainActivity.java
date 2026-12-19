@@ -5,8 +5,11 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.ContentValues;
 import android.content.SharedPreferences;
+import android.database.sqlite.SQLiteConstraintException;
+import android.database.sqlite.SQLiteException;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Typeface;
 import android.graphics.pdf.PdfDocument;
 import android.net.Uri;
 import android.os.Bundle;
@@ -14,33 +17,42 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
+import android.util.Log;
 import android.text.Editable;
-import android.text.TextUtils;
+import android.text.Spannable;
+import android.text.SpannableString;
 import android.text.TextWatcher;
+import android.text.style.RelativeSizeSpan;
+import android.text.style.StyleSpan;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.Spinner;
-import android.widget.ArrayAdapter;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.cardview.widget.CardView;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
+import com.google.mlkit.vision.barcode.common.Barcode;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
+import com.docestoque.app.core.ProductBarcodeRules;
+import com.docestoque.app.core.ProductInputValidator;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -67,11 +79,12 @@ public class MainActivity extends AppCompatActivity {
     private Button btnEditSelected;
     private Button btnCancelSelection;
     private EditText etSearch;
-    private Spinner spinnerFilter;
+    private ChipGroup filterChipGroup;
     private TextView tvDashboardProducts;
     private TextView tvDashboardStock;
     private TextView tvDashboardValue;
     private TextView tvDashboardAlerts;
+    private TextView tvEmptyHint;
     private Button btnReports;
     private Button btnEmptyAdd;
     private Button btnPortfolioContact;
@@ -133,11 +146,12 @@ public class MainActivity extends AppCompatActivity {
         btnEditSelected = findViewById(R.id.btnEditSelected);
         btnCancelSelection = findViewById(R.id.btnCancelSelection);
         etSearch = findViewById(R.id.etSearch);
-        spinnerFilter = findViewById(R.id.spinnerFilter);
+        filterChipGroup = findViewById(R.id.filterChipGroup);
         tvDashboardProducts = findViewById(R.id.tvDashboardProducts);
         tvDashboardStock = findViewById(R.id.tvDashboardStock);
         tvDashboardValue = findViewById(R.id.tvDashboardValue);
         tvDashboardAlerts = findViewById(R.id.tvDashboardAlerts);
+        tvEmptyHint = findViewById(R.id.tvEmptyHint);
         btnReports = findViewById(R.id.btnReports);
         btnEmptyAdd = findViewById(R.id.btnEmptyAdd);
         btnPortfolioContact = findViewById(R.id.btnPortfolioContact);
@@ -197,16 +211,7 @@ public class MainActivity extends AppCompatActivity {
             }
             @Override public void afterTextChanged(Editable s) { }
         });
-        ArrayAdapter<CharSequence> filterAdapter = ArrayAdapter.createFromResource(this,
-                R.array.product_filters, android.R.layout.simple_spinner_item);
-        filterAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        spinnerFilter.setAdapter(filterAdapter);
-        spinnerFilter.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
-                applyFilters();
-            }
-            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
-        });
+        filterChipGroup.setOnCheckedStateChangeListener((group, checkedIds) -> applyFilters());
 
         applyThemeColors();
         if (BuildConfig.PORTFOLIO_DEMO) {
@@ -284,6 +289,19 @@ public class MainActivity extends AppCompatActivity {
         if (rootLayout != null) {
             rootLayout.setBackgroundColor(background);
         }
+        int[] cardIds = {
+                R.id.cardDashboardProducts,
+                R.id.cardDashboardStock,
+                R.id.cardDashboardAlerts,
+                R.id.cardSearch,
+                R.id.emptyState
+        };
+        for (int cardId : cardIds) {
+            CardView card = findViewById(cardId);
+            if (card != null) {
+                card.setCardBackgroundColor(cardBackground);
+            }
+        }
         if (headerLayout != null) {
             headerLayout.setBackgroundColor(header);
         }
@@ -299,14 +317,22 @@ public class MainActivity extends AppCompatActivity {
         if (tvEmptyHint != null) {
             tvEmptyHint.setTextColor(textSecondary);
         }
+        ImageView imgEmptyState = findViewById(R.id.imgEmptyState);
+        if (imgEmptyState != null) {
+            imgEmptyState.setColorFilter(primary);
+        }
         if (fabAdd != null) {
             fabAdd.setBackgroundTintList(android.content.res.ColorStateList.valueOf(primary));
         }
         if (btnSettings != null) {
-            btnSettings.setBackgroundTintList(android.content.res.ColorStateList.valueOf(primary));
-            btnSettings.setTextColor("black".equals(theme) || "amber".equals(theme)
+            boolean usesAccent = "black".equals(theme) || "amber".equals(theme);
+            int settingsBackground = usesAccent
+                    ? primary : ContextCompat.getColor(this, R.color.card_light);
+            int settingsText = usesAccent
                     ? ContextCompat.getColor(this, R.color.text_dark)
-                    : ContextCompat.getColor(this, R.color.text_white));
+                    : ContextCompat.getColor(this, R.color.primary_green);
+            btnSettings.setBackgroundTintList(android.content.res.ColorStateList.valueOf(settingsBackground));
+            btnSettings.setTextColor(settingsText);
         }
         if (selectionActions != null) {
             selectionActions.setBackgroundColor(header);
@@ -334,6 +360,7 @@ public class MainActivity extends AppCompatActivity {
             tvDashboardAlerts.setTextColor(textPrimary);
             etSearch.setTextColor(textPrimary);
             etSearch.setHintTextColor(textSecondary);
+            etSearch.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(primary));
         }
         if (adapter != null) {
             adapter.setThemeColors(cardBackground, textPrimary, textSecondary,
@@ -431,6 +458,7 @@ public class MainActivity extends AppCompatActivity {
         EditText etName = dialogView.findViewById(R.id.etName);
         EditText etDescription = dialogView.findViewById(R.id.etDescription);
         EditText etLocation = dialogView.findViewById(R.id.etLocation);
+        EditText etBarcode = dialogView.findViewById(R.id.etBarcode);
         EditText etQuantity = dialogView.findViewById(R.id.etQuantity);
         EditText etCostPrice = dialogView.findViewById(R.id.etCostPrice);
         EditText etSalePrice = dialogView.findViewById(R.id.etSalePrice);
@@ -443,6 +471,9 @@ public class MainActivity extends AppCompatActivity {
             etName.setText(productToEdit.getName());
             etDescription.setText(productToEdit.getDescription());
             etLocation.setText(productToEdit.getLocation());
+            if (!duplicateMode) {
+                etBarcode.setText(productToEdit.getBarcode());
+            }
             etQuantity.setText(String.valueOf(productToEdit.getQuantity()));
             etCostPrice.setText(formatCurrencyInput(productToEdit.getCostPrice()));
             etSalePrice.setText(formatCurrencyInput(productToEdit.getSalePrice()));
@@ -457,6 +488,28 @@ public class MainActivity extends AppCompatActivity {
         etCostPrice.addTextChangedListener(new CurrencyTextWatcher(etCostPrice));
         etSalePrice.addTextChangedListener(new CurrencyTextWatcher(etSalePrice));
         btnChoosePhoto.setOnClickListener(v -> pickImage());
+        Button btnScanBarcode = dialogView.findViewById(R.id.btnScanBarcode);
+        GmsBarcodeScannerOptions scannerOptions = new GmsBarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS)
+                .enableAutoZoom()
+                .build();
+        btnScanBarcode.setOnClickListener(v -> GmsBarcodeScanning.getClient(this, scannerOptions)
+                .startScan()
+                .addOnSuccessListener(barcode -> {
+                    String scannedValue = ProductBarcodeRules.normalize(barcode.getRawValue());
+                    if (scannedValue == null) {
+                        Toast.makeText(this, "O código lido está vazio", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    etBarcode.setError(null);
+                    etBarcode.setText(scannedValue);
+                })
+                .addOnFailureListener(exception -> {
+                    Log.e("MainActivity", "Falha ao ler código do produto", exception);
+                    Toast.makeText(this,
+                            "Não foi possível abrir o leitor. Verifique o Google Play Services.",
+                            Toast.LENGTH_LONG).show();
+                }));
         Button btnTakePhoto = dialogView.findViewById(R.id.btnTakePhoto);
         btnTakePhoto.setOnClickListener(v -> takePhoto());
 
@@ -476,29 +529,44 @@ public class MainActivity extends AppCompatActivity {
                 String name = getTrimmed(etName);
                 String description = getTrimmed(etDescription);
                 String location = getTrimmed(etLocation);
+                String barcode = ProductBarcodeRules.normalize(getTrimmed(etBarcode));
                 String quantityText = getTrimmed(etQuantity);
                 String costText = getTrimmed(etCostPrice);
                 String saleText = getTrimmed(etSalePrice);
                 String minimumStockText = getTrimmed(etMinimumStock);
+                etName.setError(null);
+                etBarcode.setError(null);
+                etQuantity.setError(null);
+                etCostPrice.setError(null);
+                etSalePrice.setError(null);
+                etMinimumStock.setError(null);
 
-                if (TextUtils.isEmpty(name)) {
-                    etName.setError("Informe o nome");
+                ProductInputValidator.Result validation = ProductInputValidator.validate(
+                        name, quantityText, costText, saleText, minimumStockText);
+                if (!validation.isValid()) {
+                    EditText invalidField;
+                    switch (validation.getField()) {
+                        case NAME:
+                            invalidField = etName;
+                            break;
+                        case QUANTITY:
+                            invalidField = etQuantity;
+                            break;
+                        case COST_PRICE:
+                            invalidField = etCostPrice;
+                            break;
+                        case SALE_PRICE:
+                            invalidField = etSalePrice;
+                            break;
+                        case MINIMUM_STOCK:
+                            invalidField = etMinimumStock;
+                            break;
+                        default:
+                            throw new IllegalStateException("Campo de validação desconhecido");
+                    }
+                    invalidField.setError(getProductValidationMessage(validation));
+                    invalidField.requestFocus();
                     return;
-                }
-                if (TextUtils.isEmpty(quantityText)) {
-                    etQuantity.setError("Informe a quantidade");
-                    return;
-                }
-                if (TextUtils.isEmpty(costText)) {
-                    etCostPrice.setError("Informe o preço de custo");
-                    return;
-                }
-                if (TextUtils.isEmpty(saleText)) {
-                    etSalePrice.setError("Informe o preço de venda");
-                    return;
-                }
-                if (TextUtils.isEmpty(minimumStockText)) {
-                    minimumStockText = "0";
                 }
 
                 Product product = productToEdit != null ? productToEdit : new Product();
@@ -510,24 +578,52 @@ public class MainActivity extends AppCompatActivity {
                 product.setName(name);
                 product.setDescription(description);
                 product.setLocation(location);
-                product.setQuantity(Integer.parseInt(quantityText));
-                product.setCostPrice(parseCurrencyValue(costText));
-                product.setSalePrice(parseCurrencyValue(saleText));
+                product.setBarcode(barcode);
+                product.setQuantity(validation.getQuantity());
+                product.setCostPrice(validation.getCostPrice());
+                product.setSalePrice(validation.getSalePrice());
                 product.setImagePath(selectedImageUri != null ? selectedImageUri.toString() : null);
                 product.setActive(cbActive.isChecked());
-                product.setMinimumStock(Integer.parseInt(minimumStockText));
+                product.setMinimumStock(validation.getMinimumStock());
                 Product productToSave = product;
 
-                dialog.dismiss();
+                setProductFormEnabled(dialogView, false);
+                positiveButton.setEnabled(false);
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
+                dialog.setCancelable(false);
+                dialog.setCanceledOnTouchOutside(false);
                 databaseExecutor.execute(() -> {
-                    if (productToEdit == null || duplicateMode) {
-                        databaseHelper.insertProduct(productToSave);
-                    } else {
-                        databaseHelper.updateProduct(productToSave);
+                    final int saveResult;
+                    try {
+                        if (databaseHelper.isBarcodeUsed(barcode, productToSave.getId())) {
+                            saveResult = 2;
+                        } else if (productToEdit == null || duplicateMode) {
+                            saveResult = databaseHelper.insertProduct(productToSave) == -1 ? 0 : 1;
+                        } else {
+                            saveResult = databaseHelper.updateProduct(productToSave) == 0 ? 0 : 1;
+                        }
+                    } catch (SQLiteConstraintException exception) {
+                        Log.w("MainActivity", "Código de barras duplicado", exception);
+                        mainHandler.post(() -> showBarcodeDuplicateError(dialog, dialogView,
+                                etBarcode, positiveButton));
+                        return;
+                    } catch (SQLiteException exception) {
+                        Log.e("MainActivity", "Falha ao salvar produto", exception);
+                        mainHandler.post(() -> restoreProductForm(dialog, dialogView, positiveButton));
+                        return;
                     }
                     mainHandler.post(() -> {
-                        clearSelection();
-                        loadProducts();
+                        if (saveResult == 1) {
+                            dialog.dismiss();
+                            clearSelection();
+                            loadProducts();
+                        } else if (saveResult == 2) {
+                            showBarcodeDuplicateError(dialog, dialogView, etBarcode, positiveButton);
+                        } else {
+                            restoreProductForm(dialog, dialogView, positiveButton);
+                            Toast.makeText(this, "Não foi possível salvar o produto. Tente novamente.",
+                                    Toast.LENGTH_LONG).show();
+                        }
                     });
                 });
             });
@@ -737,16 +833,21 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void applyFilters() {
-        if (adapter == null || spinnerFilter == null || etSearch == null) {
+        if (adapter == null || filterChipGroup == null || etSearch == null) {
             return;
         }
         String search = etSearch.getText() == null ? "" : etSearch.getText().toString().trim().toLowerCase(Locale.ROOT);
-        int filter = spinnerFilter.getSelectedItemPosition();
+        int selectedChipId = filterChipGroup.getCheckedChipId();
+        int filter = selectedChipId == R.id.chipActive ? 1
+                : selectedChipId == R.id.chipInactive ? 2
+                : selectedChipId == R.id.chipLowStock ? 3
+                : selectedChipId == R.id.chipOutOfStock ? 4 : 0;
         List<Product> filtered = new ArrayList<>();
         for (Product product : allProducts) {
             boolean matchesSearch = search.isEmpty()
                     || product.getName().toLowerCase(Locale.ROOT).contains(search)
-                    || (product.getDescription() != null && product.getDescription().toLowerCase(Locale.ROOT).contains(search));
+                    || (product.getDescription() != null && product.getDescription().toLowerCase(Locale.ROOT).contains(search))
+                    || (product.getBarcode() != null && product.getBarcode().toLowerCase(Locale.ROOT).contains(search));
             boolean matchesFilter = filter == 0
                     || (filter == 1 && product.isActive())
                     || (filter == 2 && !product.isActive())
@@ -762,6 +863,13 @@ public class MainActivity extends AppCompatActivity {
         if (filtered.isEmpty()) {
             emptyState.setVisibility(View.VISIBLE);
             recyclerProducts.setVisibility(View.GONE);
+            boolean noProducts = allProducts.isEmpty() && search.isEmpty() && filter == 0;
+            tvEmpty.setText(noProducts ? "Nenhum produto cadastrado" : "Nenhum produto encontrado");
+            tvEmptyHint.setText(noProducts
+                    ? "Cadastre seu primeiro produto para começar a controlar seu estoque."
+                    : "Tente outra busca ou ajuste os filtros.");
+            btnEmptyAdd.setVisibility(noProducts && !BuildConfig.PORTFOLIO_DEMO
+                    ? View.VISIBLE : View.GONE);
         } else {
             emptyState.setVisibility(View.GONE);
             recyclerProducts.setVisibility(View.VISIBLE);
@@ -783,10 +891,33 @@ public class MainActivity extends AppCompatActivity {
             }
             totalValue += product.getCostPrice() * product.getQuantity();
         }
-        tvDashboardProducts.setText("Produtos\n" + allProducts.size());
-        tvDashboardStock.setText("Com estoque\n" + inStock);
-        tvDashboardValue.setText("Valor do estoque\n" + formatCurrency(totalValue));
-        tvDashboardAlerts.setText("Alertas\n" + alerts);
+        setDashboardMetric(tvDashboardProducts, "Produtos", String.valueOf(allProducts.size()));
+        setDashboardMetric(tvDashboardStock, "Com estoque", String.valueOf(inStock));
+        setDashboardValue(totalValue);
+        setDashboardMetric(tvDashboardAlerts, "Alertas", String.valueOf(alerts));
+    }
+
+    private void setDashboardValue(double totalValue) {
+        String label = "Valor em estoque  ";
+        String value = formatCurrency(totalValue);
+        SpannableString styled = new SpannableString(label + value);
+        styled.setSpan(new RelativeSizeSpan(1.08f), label.length(), styled.length(),
+                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        styled.setSpan(new StyleSpan(Typeface.BOLD), label.length(), styled.length(),
+                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        tvDashboardValue.setText(styled);
+    }
+
+    private void setDashboardMetric(TextView view, String label, String value) {
+        String text = label + "\n" + value;
+        SpannableString styled = new SpannableString(text);
+        styled.setSpan(new RelativeSizeSpan(0.82f), 0, label.length(),
+                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        styled.setSpan(new RelativeSizeSpan(1.2f), label.length() + 1, text.length(),
+                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        styled.setSpan(new StyleSpan(Typeface.BOLD), label.length() + 1, text.length(),
+                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        view.setText(styled);
 
         // Relatórios e movimentações ficam em uma tela própria para preservar o foco nos produtos.
     }
@@ -969,21 +1100,60 @@ public class MainActivity extends AppCompatActivity {
         return editText.getText() == null ? "" : editText.getText().toString().trim();
     }
 
+    private void setProductFormEnabled(View view, boolean enabled) {
+        view.setEnabled(enabled);
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                setProductFormEnabled(group.getChildAt(i), enabled);
+            }
+        }
+    }
+
+    private void restoreProductForm(AlertDialog dialog, View dialogView, Button positiveButton) {
+        if (!dialog.isShowing()) {
+            return;
+        }
+        setProductFormEnabled(dialogView, true);
+        positiveButton.setEnabled(true);
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(true);
+        dialog.setCancelable(true);
+        dialog.setCanceledOnTouchOutside(true);
+    }
+
+    private void showBarcodeDuplicateError(AlertDialog dialog, View dialogView,
+                                           EditText etBarcode, Button positiveButton) {
+        restoreProductForm(dialog, dialogView, positiveButton);
+        etBarcode.setError("Este código já está vinculado a outro produto");
+        etBarcode.requestFocus();
+    }
+
+    private String getProductValidationMessage(ProductInputValidator.Result validation) {
+        if (validation.getError() == ProductInputValidator.Error.NEGATIVE) {
+            return "Não pode ser negativo";
+        }
+        if (validation.getError() == ProductInputValidator.Error.INVALID) {
+            return "Informe um valor válido";
+        }
+        switch (validation.getField()) {
+            case NAME:
+                return "Informe o nome";
+            case QUANTITY:
+                return "Informe a quantidade";
+            case COST_PRICE:
+                return "Informe o preço de custo";
+            case SALE_PRICE:
+                return "Informe o preço de venda";
+            case MINIMUM_STOCK:
+                return "Informe o estoque mínimo";
+            default:
+                throw new IllegalStateException("Campo de validação desconhecido");
+        }
+    }
+
     private String formatCurrencyInput(double value) {
         NumberFormat format = NumberFormat.getCurrencyInstance(new Locale("pt", "BR"));
         return format.format(value).replace("R$", "").trim();
-    }
-
-    private double parseCurrencyValue(String raw) {
-        if (raw == null || raw.trim().isEmpty()) {
-            return 0;
-        }
-        String digits = raw.replaceAll("[^\\d]", "");
-        if (digits.isEmpty()) {
-            return 0;
-        }
-        BigDecimal bigDecimal = new BigDecimal(digits);
-        return bigDecimal.divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP).doubleValue();
     }
 
     private String formatCurrency(double value) {
@@ -1019,8 +1189,7 @@ public class MainActivity extends AppCompatActivity {
                 return;
             }
 
-            long cents = Long.parseLong(digits);
-            BigDecimal decimal = BigDecimal.valueOf(cents).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+            BigDecimal decimal = new BigDecimal(digits).movePointLeft(2);
             String formatted = NumberFormat.getCurrencyInstance(new Locale("pt", "BR")).format(decimal);
             String clean = formatted.replace("R$", "").trim();
 
