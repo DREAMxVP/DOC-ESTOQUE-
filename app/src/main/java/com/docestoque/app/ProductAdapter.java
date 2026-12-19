@@ -104,6 +104,9 @@ public class ProductAdapter extends RecyclerView.Adapter<ProductAdapter.ProductV
         holder.tvDescription.setTextColor(secondaryTextColor);
         String location = product.getLocation() == null || product.getLocation().trim().isEmpty()
                 ? "Local: não informado" : "Local: " + product.getLocation();
+        if (product.getCategory() != null && !product.getCategory().trim().isEmpty()) {
+            location = "Categoria: " + product.getCategory() + " • " + location;
+        }
         if (product.getBarcode() != null && !product.getBarcode().trim().isEmpty()) {
             location += " • Código: " + product.getBarcode();
         }

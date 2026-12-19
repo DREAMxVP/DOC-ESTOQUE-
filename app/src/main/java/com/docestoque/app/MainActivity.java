@@ -74,6 +74,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView tvEmpty;
     private FloatingActionButton fabAdd;
     private Button btnSettings;
+    private Button btnScanProduct;
     private Button btnDeleteSelected;
     private Button btnDuplicateSelected;
     private Button btnEditSelected;
@@ -102,6 +103,9 @@ public class MainActivity extends AppCompatActivity {
     private final ExecutorService databaseExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Runnable filterRunnable = this::applyFilters;
+    private final ActivityResultLauncher<Intent> scannerLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),
+                    result -> handleScannerResult(result.getResultCode(), result.getData()));
 
     private final ActivityResultLauncher<Intent> pickImageLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
@@ -141,6 +145,7 @@ public class MainActivity extends AppCompatActivity {
         tvEmpty = findViewById(R.id.tvEmpty);
         fabAdd = findViewById(R.id.fabAdd);
         btnSettings = findViewById(R.id.btnSettings);
+        btnScanProduct = findViewById(R.id.btnScanProduct);
         btnDeleteSelected = findViewById(R.id.btnDeleteSelected);
         btnDuplicateSelected = findViewById(R.id.btnDuplicateSelected);
         btnEditSelected = findViewById(R.id.btnEditSelected);
@@ -195,6 +200,7 @@ public class MainActivity extends AppCompatActivity {
         recyclerProducts.setAdapter(adapter);
 
         btnSettings.setOnClickListener(v -> openSettingsDialog());
+        btnScanProduct.setOnClickListener(v -> launchScanner(true));
         btnPortfolioContact.setOnClickListener(v -> openContactEmail());
         btnDeleteSelected.setOnClickListener(v -> deleteSelectedProducts());
         btnDuplicateSelected.setOnClickListener(v -> duplicateSelectedProducts());
@@ -217,6 +223,7 @@ public class MainActivity extends AppCompatActivity {
         if (BuildConfig.PORTFOLIO_DEMO) {
             tvPortfolioNotice.setVisibility(View.VISIBLE);
             btnPortfolioContact.setVisibility(View.VISIBLE);
+            btnScanProduct.setVisibility(View.GONE);
             fabAdd.setVisibility(View.GONE);
             btnEmptyAdd.setVisibility(View.GONE);
         }
@@ -447,6 +454,11 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void openProductDialog(Product productToEdit, boolean duplicateMode) {
+        openProductDialog(productToEdit, duplicateMode, null, null);
+    }
+
+    private void openProductDialog(Product productToEdit, boolean duplicateMode,
+                                   Product initialProduct, Boolean resumeScannerEntry) {
         if (BuildConfig.PORTFOLIO_DEMO) {
             openContactEmail();
             return;
@@ -458,6 +470,7 @@ public class MainActivity extends AppCompatActivity {
         EditText etName = dialogView.findViewById(R.id.etName);
         EditText etDescription = dialogView.findViewById(R.id.etDescription);
         EditText etLocation = dialogView.findViewById(R.id.etLocation);
+        EditText etCategory = dialogView.findViewById(R.id.etCategory);
         EditText etBarcode = dialogView.findViewById(R.id.etBarcode);
         EditText etQuantity = dialogView.findViewById(R.id.etQuantity);
         EditText etCostPrice = dialogView.findViewById(R.id.etCostPrice);
@@ -471,6 +484,7 @@ public class MainActivity extends AppCompatActivity {
             etName.setText(productToEdit.getName());
             etDescription.setText(productToEdit.getDescription());
             etLocation.setText(productToEdit.getLocation());
+            etCategory.setText(productToEdit.getCategory());
             if (!duplicateMode) {
                 etBarcode.setText(productToEdit.getBarcode());
             }
@@ -480,6 +494,16 @@ public class MainActivity extends AppCompatActivity {
             etMinimumStock.setText(String.valueOf(productToEdit.getMinimumStock()));
             cbActive.setChecked(productToEdit.isActive());
             selectedImageUri = productToEdit.getImagePath() != null ? Uri.parse(productToEdit.getImagePath()) : null;
+            if (selectedImageUri != null) {
+                imgProduct.setImageURI(selectedImageUri);
+            }
+        } else if (initialProduct != null) {
+            etName.setText(initialProduct.getName());
+            etDescription.setText(initialProduct.getDescription());
+            etCategory.setText(initialProduct.getCategory());
+            etBarcode.setText(initialProduct.getBarcode());
+            selectedImageUri = initialProduct.getImagePath() == null
+                    ? null : Uri.parse(initialProduct.getImagePath());
             if (selectedImageUri != null) {
                 imgProduct.setImageURI(selectedImageUri);
             }
@@ -513,7 +537,7 @@ public class MainActivity extends AppCompatActivity {
         Button btnTakePhoto = dialogView.findViewById(R.id.btnTakePhoto);
         btnTakePhoto.setOnClickListener(v -> takePhoto());
 
-        if (productToEdit == null) {
+        if (productToEdit == null && initialProduct == null) {
             selectedImageUri = null;
         }
 
@@ -529,6 +553,7 @@ public class MainActivity extends AppCompatActivity {
                 String name = getTrimmed(etName);
                 String description = getTrimmed(etDescription);
                 String location = getTrimmed(etLocation);
+                String category = getTrimmed(etCategory);
                 String barcode = ProductBarcodeRules.normalize(getTrimmed(etBarcode));
                 String quantityText = getTrimmed(etQuantity);
                 String costText = getTrimmed(etCostPrice);
@@ -578,6 +603,7 @@ public class MainActivity extends AppCompatActivity {
                 product.setName(name);
                 product.setDescription(description);
                 product.setLocation(location);
+                product.setCategory(category);
                 product.setBarcode(barcode);
                 product.setQuantity(validation.getQuantity());
                 product.setCostPrice(validation.getCostPrice());
@@ -617,6 +643,9 @@ public class MainActivity extends AppCompatActivity {
                             dialog.dismiss();
                             clearSelection();
                             loadProducts();
+                            if (resumeScannerEntry != null) {
+                                launchScanner(resumeScannerEntry);
+                            }
                         } else if (saveResult == 2) {
                             showBarcodeDuplicateError(dialog, dialogView, etBarcode, positiveButton);
                         } else {
@@ -633,6 +662,46 @@ public class MainActivity extends AppCompatActivity {
         activeProductDialog = dialog;
         dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         dialog.setOnDismissListener(d -> activeProductDialog = null);
+    }
+
+    private void launchScanner(boolean entry) {
+        if (BuildConfig.PORTFOLIO_DEMO) {
+            openContactEmail();
+            return;
+        }
+        Intent intent = new Intent(this, ScannerActivity.class);
+        intent.putExtra(ScannerActivity.EXTRA_ENTRY_MODE, entry);
+        scannerLauncher.launch(intent);
+    }
+
+    private void handleScannerResult(int resultCode, Intent data) {
+        if (resultCode != RESULT_OK || data == null) {
+            return;
+        }
+        String barcode = data.getStringExtra(ScannerActivity.EXTRA_BARCODE);
+        if (barcode == null || barcode.trim().isEmpty()) {
+            return;
+        }
+
+        Product prefilled = new Product();
+        prefilled.setBarcode(barcode);
+        prefilled.setName(data.getStringExtra(ScannerActivity.EXTRA_PRODUCT_NAME));
+        prefilled.setDescription(data.getStringExtra(ScannerActivity.EXTRA_PRODUCT_DESCRIPTION));
+        prefilled.setCategory(data.getStringExtra(ScannerActivity.EXTRA_PRODUCT_CATEGORY));
+        prefilled.setImagePath(data.getStringExtra(ScannerActivity.EXTRA_PRODUCT_IMAGE));
+        String source = data.getStringExtra(ScannerActivity.EXTRA_LOOKUP_SOURCE);
+        if (source != null && !source.isEmpty()) {
+            Toast.makeText(this, "Dados encontrados em " + source + ". Revise antes de salvar.",
+                    Toast.LENGTH_LONG).show();
+        } else if (data.getBooleanExtra(ScannerActivity.EXTRA_LOOKUP_FAILED, false)) {
+            Toast.makeText(this, "Consulta online indisponível. Você pode cadastrar manualmente.",
+                    Toast.LENGTH_LONG).show();
+        } else {
+            Toast.makeText(this, "Código não encontrado. Complete o cadastro manualmente.",
+                    Toast.LENGTH_LONG).show();
+        }
+        openProductDialog(null, false, prefilled,
+                data.getBooleanExtra(ScannerActivity.EXTRA_ENTRY_MODE, true));
     }
 
     private void deleteProduct(Product product) {
@@ -701,6 +770,7 @@ public class MainActivity extends AppCompatActivity {
                     cloned.setName(product.getName());
                     cloned.setDescription(product.getDescription());
                     cloned.setLocation(product.getLocation());
+                    cloned.setCategory(product.getCategory());
                     cloned.setQuantity(product.getQuantity());
                     cloned.setCostPrice(product.getCostPrice());
                     cloned.setSalePrice(product.getSalePrice());
@@ -847,7 +917,8 @@ public class MainActivity extends AppCompatActivity {
             boolean matchesSearch = search.isEmpty()
                     || product.getName().toLowerCase(Locale.ROOT).contains(search)
                     || (product.getDescription() != null && product.getDescription().toLowerCase(Locale.ROOT).contains(search))
-                    || (product.getBarcode() != null && product.getBarcode().toLowerCase(Locale.ROOT).contains(search));
+                    || (product.getBarcode() != null && product.getBarcode().toLowerCase(Locale.ROOT).contains(search))
+                    || (product.getCategory() != null && product.getCategory().toLowerCase(Locale.ROOT).contains(search));
             boolean matchesFilter = filter == 0
                     || (filter == 1 && product.isActive())
                     || (filter == 2 && !product.isActive())

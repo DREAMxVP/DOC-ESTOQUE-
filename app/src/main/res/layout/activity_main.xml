@@ -61,6 +61,19 @@
                 android:textSize="14sp"
                 android:alpha="0.92" />
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnScanProduct"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginTop="8dp"
+                android:backgroundTint="#FFFFFF"
+                android:text="Escanear produto"
+                android:textAllCaps="false"
+                android:textColor="#1B6B5D"
+                app:cornerRadius="16dp"
+                app:icon="@android:drawable/ic_menu_camera"
+                app:iconGravity="textStart" />
+
             <TextView
                 android:id="@+id/tvPortfolioNotice"
                 android:layout_width="match_parent"

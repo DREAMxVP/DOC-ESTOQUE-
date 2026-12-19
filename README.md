@@ -2,9 +2,13 @@
 
 Aplicativo Android para controle de produtos, estoque e movimentações.
 
-## Leitura de QR code e código de barras
+## Escaneamento e movimentação
 
-No cadastro ou edição de um produto, toque em **Ler** para preencher o código usando a câmera do celular. O código também pode ser digitado manualmente; depois de salvo, ele pode ser localizado pela busca de produtos. A leitura não altera a quantidade em estoque.
+Na tela inicial, toque em **Escanear produto** e escolha **Entrada +1** ou **Saída -1**. Cada bipagem de um produto cadastrado atualiza o estoque e registra a movimentação; a saída é bloqueada se não houver unidade disponível. A tela permanece aberta para leituras seguintes. Para bipar a mesma unidade novamente, retire o código do campo da câmera e apresente-o outra vez.
+
+A câmera pede permissão na primeira utilização. Leitores USB/Bluetooth que funcionam como teclado podem ser usados no campo de entrada da tela de escaneamento. Para cadastrar um código não localizado, o app tenta consultar Open Food Facts, Open Products Facts, Open Beauty Facts e Open Pet Food Facts quando há conexão; o formulário existente abre com nome, marca, descrição, categoria e imagem encontrados para revisão. Código, categoria e nome podem ser preenchidos manualmente. Custo, venda e quantidade inicial continuam sendo informados pelo usuário. A consulta depende de o produto e seus dados estarem cadastrados nesses catálogos públicos.
+
+No cadastro ou edição de produto, o botão **Ler** continua preenchendo o código sem movimentar o estoque. Depois de salvo, o código também pode ser localizado pela busca.
 
 ## Prévia para portfólio
 

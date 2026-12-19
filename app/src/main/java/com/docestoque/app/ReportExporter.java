@@ -14,6 +14,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.text.NumberFormat;
+import java.text.DateFormat;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
@@ -54,12 +56,27 @@ public final class ReportExporter {
                     if (movements.isEmpty()) {
                         text.append("Nenhuma movimentação no período selecionado.");
                     } else {
+                        DateFormat dateFormat = DateFormat.getDateTimeInstance(
+                                DateFormat.SHORT, DateFormat.SHORT, new Locale("pt", "BR"));
                         for (Movement movement : movements) {
                             text.append("IN".equals(movement.getType()) ? "Entrada +" : "Saída -")
                                     .append(movement.getQuantity()).append(" - ")
-                                    .append(movement.getProductName()).append('\n');
+                                    .append(movement.getProductName())
+                                    .append(" • ").append(dateFormat.format(new Date(movement.getCreatedAt())));
+                            if (movement.getBarcode() != null && !movement.getBarcode().isEmpty()) {
+                                text.append(" • Código: ").append(movement.getBarcode());
+                            }
+                            if (movement.getReason() != null) {
+                                text.append(" • ").append(movementReasonLabel(movement.getReason()));
+                            }
+                            if (movement.getStockBefore() != null && movement.getStockAfter() != null) {
+                                text.append(" • Estoque: ").append(movement.getStockBefore())
+                                        .append(" → ").append(movement.getStockAfter());
+                            }
+                            text.append('\n');
                         }
                     }
+
                     new AlertDialog.Builder(context)
                             .setTitle(periods[which])
                             .setMessage(text.toString())
@@ -68,6 +85,20 @@ public final class ReportExporter {
                 })
                 .setNegativeButton("Cancelar", null)
                 .show();
+    }
+
+    private static String movementReasonLabel(String reason) {
+        switch (reason) {
+            case "SCAN_ENTRY":
+            case "SCAN_EXIT":
+                return "Bipagem";
+            case "INITIAL_STOCK":
+                return "Estoque inicial";
+            case "PRODUCT_EDIT":
+                return "Ajuste no cadastro";
+            default:
+                return reason;
+        }
     }
 
     private static File createExcelFile(Context context, List<Product> products) throws IOException {

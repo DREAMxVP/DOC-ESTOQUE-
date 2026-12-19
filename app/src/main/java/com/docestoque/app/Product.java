@@ -10,6 +10,7 @@ public class Product {
     private double salePrice;
     private String imagePath;
     private String barcode;
+    private String category;
     private boolean active = true;
     private int minimumStock;
 
@@ -98,6 +99,14 @@ public class Product {
 
     public void setBarcode(String barcode) {
         this.barcode = barcode;
+    }
+
+    public String getCategory() {
+        return category;
+    }
+
+    public void setCategory(String category) {
+        this.category = category;
     }
 
     public boolean isActive() {
